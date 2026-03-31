@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Peek Sender</title>
+  <style>
+    body{font-family:Arial,sans-serif;background:#111;color:#fff;margin:0;padding:24px}
+    .wrap{max-width:640px;margin:0 auto;display:grid;gap:12px}
+    input,button{height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#1b1b1b;color:#fff;padding:0 12px;font-size:16px}
+    button{font-weight:700;cursor:pointer}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .log{white-space:pre-wrap;background:#0b0b0b;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:12px;min-height:140px;color:#bdbdbd}
+    .hint{font-size:13px;color:#bdbdbd;line-height:1.45}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Тестовый отправитель</h1>
+    <input id="server" placeholder="wss://your-domain.example/ws" />
+    <input id="room" placeholder="Пароль" />
+    <input id="text" placeholder="Текст результата" />
+    <div class="row">
+      <button id="connect">Подключить</button>
+      <button id="send">Отправить</button>
+    </div>
+    <button id="clear">Очистить</button>
+    <div class="hint">Если страница открыта по HTTPS, сюда тоже нужен <b>wss://...</b>, а не <b>ws://...</b>.</div>
+    <div id="log" class="log"></div>
+  </div>
+
+  <script src="./app-config.js"></script>
+  <script>
+    const serverEl = document.getElementById('server');
+    const roomEl = document.getElementById('room');
+    const textEl = document.getElementById('text');
+    const logEl = document.getElementById('log');
+
+    function configuredUrl(){
+      return typeof window.PEEK_DEFAULT_WS_URL === 'string' ? window.PEEK_DEFAULT_WS_URL.trim() : '';
+    }
+
+    function defaultUrl(){
+      const cfg = configuredUrl();
+      if (cfg) return cfg;
+      const isGithubPages = /github\.io$/i.test(location.hostname);
+      if (isGithubPages) return '';
+      return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+    }
+
+    serverEl.value = defaultUrl();
+    let socket = null;
+
+    function log(msg){ logEl.textContent += msg + '\n'; }
+
+    function connect(){
+      const url = (serverEl.value || '').trim() || defaultUrl();
+      const room = roomEl.value.trim();
+
+      if (!room) return log('Нужен пароль');
+      if (!url) return log('Нужен WSS/WS URL');
+      if (location.protocol === 'https:' && /^ws:\/\//i.test(url)) return log('Ошибка: для HTTPS нужен WSS');
+
+      socket = new WebSocket(url);
+      socket.onopen = () => {
+        log('Соединение открыто');
+        socket.send(JSON.stringify({ type:'join', room, role:'main' }));
+      };
+      socket.onmessage = (e) => log('IN: ' + e.data);
+      socket.onerror = () => log('Ошибка сокета');
+      socket.onclose = () => log('Соединение закрыто');
+    }
+
+    function send(){
+      if (!socket || socket.readyState !== WebSocket.OPEN) return log('Сначала подключись');
+      const room = roomEl.value.trim();
+      const text = textEl.value.trim();
+      socket.send(JSON.stringify({ type:'result', room, text }));
+      log('OUT result: ' + text);
+    }
+
+    function clearMsg(){
+      if (!socket || socket.readyState !== WebSocket.OPEN) return log('Сначала подключись');
+      const room = roomEl.value.trim();
+      socket.send(JSON.stringify({ type:'clear', room }));
+      log('OUT clear');
+    }
+
+    document.getElementById('connect').onclick = connect;
+    document.getElementById('send').onclick = send;
+    document.getElementById('clear').onclick = clearMsg;
+  </script>
+</body>
+</html>

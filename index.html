@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Peek" />
+  <title>Peek</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon-192.png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <style>
+    :root{
+      --bg:#000;
+      --fg:#fff;
+      --muted:rgba(255,255,255,.48);
+      --line:rgba(255,255,255,.12);
+      --panel:rgba(255,255,255,.06);
+      --panel-2:rgba(255,255,255,.08);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+    }
+    *{box-sizing:border-box;}
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;}
+    body{min-height:100svh;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;background:#000;}
+    .screen{position:relative;min-height:100svh;padding:calc(var(--safe-top) + 18px) calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 18px) calc(var(--safe-left) + 18px);background:#000;}
+    .result{position:absolute;left:calc(var(--safe-left) + 18px);right:calc(var(--safe-right) + 18px);top:calc(var(--safe-top) + 18px);color:#fff;font-weight:700;font-size:clamp(28px, 7vw, 64px);line-height:1.08;letter-spacing:.02em;text-transform:uppercase;word-break:break-word;white-space:pre-wrap;text-wrap:balance;text-shadow:0 0 16px rgba(255,255,255,.08);}
+    .result.empty{color:rgba(255,255,255,.56);font-weight:600;font-size:clamp(22px, 5vw, 40px);letter-spacing:.08em;}
+    .status{position:absolute;left:calc(var(--safe-left) + 18px);right:calc(var(--safe-right) + 18px);bottom:calc(var(--safe-bottom) + 14px);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .flash{animation:flash .18s ease-out 1;}
+    @keyframes flash{0%{opacity:.55; transform:translateY(-2px);}100%{opacity:1; transform:translateY(0);}}
+    .force-btn{position:absolute;right:calc(var(--safe-right) + 18px);top:50%;transform:translateY(-50%);width:86px;height:86px;border-radius:999px;border:1px solid rgba(255,120,120,.34);background:radial-gradient(circle at 30% 30%, rgba(255,120,120,.96), rgba(206,26,26,.98) 62%, rgba(120,0,0,.98));color:#fff;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;font-weight:800;font-size:15px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;box-shadow:0 14px 34px rgba(170,0,0,.36), 0 0 0 1px rgba(255,255,255,.08) inset;z-index:2;transition:transform .14s ease, box-shadow .14s ease, filter .14s ease, opacity .14s ease;}
+    .force-btn:hover{transform:translateY(-50%) scale(1.03);filter:brightness(1.04);}
+    .force-btn:active{transform:translateY(-50%) scale(.98);}
+    .force-btn span{display:block;line-height:1;}
+    .force-btn .force-btn-sub{font-size:10px;letter-spacing:.18em;opacity:.78;}
+    .force-btn.active{box-shadow:0 0 0 3px rgba(255,94,94,.18), 0 18px 42px rgba(255,0,0,.42), 0 0 26px rgba(255,76,76,.42);filter:saturate(1.08);}
+    .force-btn.pending{animation:forcePulse 1.05s ease-in-out infinite alternate;}
+    @keyframes forcePulse{from{transform:translateY(-50%) scale(1);}to{transform:translateY(-50%) scale(1.05);}}
+    @media (max-width: 640px){
+      .force-btn{width:78px;height:78px;right:calc(var(--safe-right) + 14px);font-size:13px;}
+      .force-btn .force-btn-sub{font-size:9px;}
+    }
+    .settings-toggle{position:absolute;right:calc(var(--safe-right) + 18px);bottom:calc(var(--safe-bottom) + 40px);width:42px;height:42px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(8px);}
+    .settings{position:absolute;left:calc(var(--safe-left) + 18px);right:calc(var(--safe-right) + 18px);bottom:calc(var(--safe-bottom) + 88px);padding:14px;border-radius:18px;border:1px solid var(--line);background:rgba(0,0,0,.82);backdrop-filter:blur(14px);display:none;}
+    .settings.open{display:block;}
+    .settings-title{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.7);margin:0 0 12px;}
+    .grid{display:grid;grid-template-columns:1fr;gap:10px;}
+    .field{display:flex;flex-direction:column;gap:7px;}
+    .field label{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.62);}
+    .field input{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:#fff;padding:0 12px;font-size:16px;outline:none;}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;}
+    button.action{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);color:#fff;font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}
+    .hint{margin-top:10px;font-size:11px;line-height:1.35;color:rgba(255,255,255,.42);}
+    .hint b{color:rgba(255,255,255,.8);}
+
+    .preset-state{position:absolute;left:calc(var(--safe-left) + 18px);right:120px;top:calc(var(--safe-top) + 124px);display:grid;gap:8px;}
+    .preset-pill{display:inline-flex;align-items:center;max-width:100%;width:max-content;padding:10px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.82);}
+    .preset-pill strong{margin-left:8px;letter-spacing:.04em;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:none;}
+    .stack-panel{position:absolute;left:calc(var(--safe-left) + 18px);right:calc(var(--safe-right) + 18px);bottom:calc(var(--safe-bottom) + 88px);max-height:min(46svh, 420px);padding:12px;border-radius:18px;border:1px solid var(--line);background:rgba(0,0,0,.82);backdrop-filter:blur(14px);display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;overflow:hidden;}
+    .stack-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+    .stack-title{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.7);margin:0;}
+    .stack-actions{display:flex;gap:8px;flex-wrap:wrap;}
+    .tiny-action{height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);color:#fff;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}
+    .stack-list{display:grid;gap:8px;min-height:0;overflow:auto;padding-right:2px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+    .stack-item{width:100%;display:grid;grid-template-columns:36px 1fr;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#fff;text-align:left;cursor:pointer;}
+    .stack-item-order{width:30px;height:30px;border-radius:10px;border:1px solid rgba(255,255,255,.14);display:grid;place-items:center;font-weight:800;font-size:14px;color:rgba(255,255,255,.78);background:rgba(255,255,255,.04);}
+    .stack-item.active .stack-item-order{border-color:rgba(255,255,255,.34);background:rgba(255,255,255,.18);color:#fff;}
+    .stack-item-label{font-size:15px;line-height:1.25;word-break:break-word;}
+    .stack-empty{padding:14px;border-radius:14px;border:1px dashed rgba(255,255,255,.14);color:rgba(255,255,255,.56);font-size:13px;line-height:1.4;}
+    @media (max-width: 640px){
+      .preset-state{right:104px;top:calc(var(--safe-top) + 112px);}
+      .stack-panel{max-height:min(42svh, 360px);bottom:calc(var(--safe-bottom) + 82px);}
+      .stack-item-label{font-size:14px;}
+    }
+  </style>
+</head>
+<body>
+  <main class="screen" aria-live="polite">
+    <div id="result" class="result empty">ОЖИДАНИЕ</div>
+    <div id="status" class="status">НЕ ПОДКЛЮЧЕНО</div>
+    <div class="preset-state"><div id="presetPill" class="preset-pill">ПРЕСЕТ <strong id="presetName">—</strong></div></div>
+
+    <button id="forceBtn" class="force-btn" type="button" aria-label="Форс на следующий спин"><span>FORCE</span><span class="force-btn-sub">NEXT</span></button>
+
+    <button id="settingsToggle" class="settings-toggle" type="button" aria-label="Настройки">⚙</button>
+
+    <section id="stackPanel" class="stack-panel" aria-label="Удалённый force-стек">
+      <div class="stack-head">
+        <p class="stack-title">Удалённый force-стек</p>
+        <div class="stack-actions">
+          <button id="stackClearBtn" class="tiny-action" type="button">Очистить</button>
+          <button id="stackRefreshBtn" class="tiny-action" type="button">Обновить</button>
+        </div>
+      </div>
+      <div id="stackList" class="stack-list">
+        <div class="stack-empty">Подключись к main, чтобы увидеть активный пресет и зарядить стек удалённо.</div>
+      </div>
+    </section>
+
+    <section id="settings" class="settings open">
+      <p class="settings-title">Подключение</p>
+      <div class="grid">
+        <div class="field">
+          <label for="serverUrl">WSS / WS сервер</label>
+          <input id="serverUrl" type="text" autocomplete="off" spellcheck="false" placeholder="wss://your-domain.example/ws" />
+        </div>
+        <div class="field">
+          <label for="room">Пароль</label>
+          <input id="room" type="text" autocomplete="off" spellcheck="false" maxlength="64" />
+        </div>
+      </div>
+      <div class="actions">
+        <button id="connectBtn" class="action" type="button">Подключить</button>
+        <button id="disconnectBtn" class="action" type="button">Отключить</button>
+      </div>
+      <div class="hint"><b>Важно:</b> если это приложение открыто с GitHub Pages, в поле сервера нужен <b>wss://...</b>, а не <b>ws://...</b>.</div>
+      <div class="actions" style="margin-top:10px">
+        <button id="installAppBtnPeek" class="action" type="button" hidden>Установить приложение</button>
+      </div>
+      <div class="hint">Для Android: открывай это приложение через <b>Google Chrome</b> по HTTPS. Когда Chrome разрешит установку, кнопка выше станет доступна.</div>
+    </section>
+  </main>
+
+  <script src="./app-config.js"></script>
+  <script>
+    (function(){
+      const STORAGE_KEY = 'peek_app_state_v3_github';
+      const resultEl = document.getElementById('result');
+      const statusEl = document.getElementById('status');
+      const presetNameEl = document.getElementById('presetName');
+      const settingsEl = document.getElementById('settings');
+      const stackListEl = document.getElementById('stackList');
+      const stackClearBtn = document.getElementById('stackClearBtn');
+      const stackRefreshBtn = document.getElementById('stackRefreshBtn');
+      const settingsToggle = document.getElementById('settingsToggle');
+      const serverUrlInput = document.getElementById('serverUrl');
+      const roomInput = document.getElementById('room');
+      const connectBtn = document.getElementById('connectBtn');
+      const disconnectBtn = document.getElementById('disconnectBtn');
+      const forceBtn = document.getElementById('forceBtn');
+
+      const PEEK_FORCE_NEXT_TOKEN = '__PEEK_FORCE_NEXT__';
+      const PEEK_FORCE_ACK_TOKEN = '__PEEK_FORCE_ACK__';
+      const PEEK_FORCE_FAIL_TOKEN = '__PEEK_FORCE_FAIL__';
+      const CONTROL_ROOM_SUFFIX = '__peek_force_next__';
+
+      let socket = null;
+      let controlSocket = null;
+      let deferredInstallPromptPeek = null;
+      let reconnectTimer = null;
+      let controlReconnectTimer = null;
+      let manualDisconnect = false;
+      let pendingForceSend = false;
+      let joinedRoom = '';
+
+      const state = {
+        text: '',
+        connected: false,
+        connecting: false,
+        room: '',
+        serverUrl: '',
+        updatedAt: null,
+        lastMessage: '',
+        forceQueued: false,
+        presetName: '',
+        presetItems: [],
+        stackIds: []
+      };
+
+      function configuredUrl(){
+        const fromConfig = typeof window.PEEK_DEFAULT_WS_URL === 'string' ? window.PEEK_DEFAULT_WS_URL.trim() : '';
+        return fromConfig;
+      }
+
+      function defaultServerUrl(){
+        const cfg = configuredUrl();
+        if (cfg) return cfg;
+
+        const isGithubPages = /github\.io$/i.test(location.hostname);
+        if (isGithubPages) return '';
+
+        const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+        return proto + location.host + '/ws';
+      }
+
+      function isStandaloneDisplayModePeek(){
+        try{
+          return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        }catch(_err){
+          return window.navigator.standalone === true;
+        }
+      }
+
+      function updateInstallAppButtonPeek(){
+        const btn = document.getElementById('installAppBtnPeek');
+        if (!btn) return;
+        const canInstall = !!deferredInstallPromptPeek && !isStandaloneDisplayModePeek();
+        btn.hidden = !canInstall;
+        btn.disabled = !canInstall;
+      }
+
+      async function promptInstallAppPeek(){
+        const promptEvent = deferredInstallPromptPeek;
+        if (!promptEvent) return false;
+        deferredInstallPromptPeek = null;
+        updateInstallAppButtonPeek();
+        try{
+          await promptEvent.prompt();
+          if (promptEvent.userChoice && typeof promptEvent.userChoice.then === 'function') {
+            await promptEvent.userChoice.catch(() => null);
+          }
+          return true;
+        }catch(err){
+          console.warn('install prompt failed', err);
+          return false;
+        }
+      }
+
+      function friendlyError(message){
+        const map = {
+          invalid_password: 'НЕВЕРНЫЙ ПАРОЛЬ',
+          missing_room: 'НУЖЕН ПАРОЛЬ',
+          invalid_role: 'ОШИБКА РОЛИ',
+          join_required: 'СНАЧАЛА JOIN',
+          duplicate_session_replaced: 'ЭТА СЕССИЯ ЗАМЕНЕНА',
+          connected_to_server: 'ПОДКЛЮЧЕНО К СЕРВЕРУ'
+        };
+        return map[message] || ('ОШИБКА: ' + String(message || 'unknown'));
+      }
+
+      function safeSave(){
+        try{
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        }catch(err){
+          console.warn('save failed', err);
+        }
+      }
+
+      function safeLoad(){
+        try{
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') return;
+          state.text = typeof parsed.text === 'string' ? parsed.text : '';
+          state.connected = false;
+          state.connecting = false;
+          state.room = typeof parsed.room === 'string' ? parsed.room : '';
+          state.serverUrl = typeof parsed.serverUrl === 'string' ? parsed.serverUrl : '';
+          state.updatedAt = parsed.updatedAt || null;
+          state.lastMessage = typeof parsed.lastMessage === 'string' ? parsed.lastMessage : '';
+          state.forceQueued = false;
+          state.presetName = typeof parsed.presetName === 'string' ? parsed.presetName : '';
+          state.presetItems = Array.isArray(parsed.presetItems) ? parsed.presetItems : [];
+          state.stackIds = Array.isArray(parsed.stackIds) ? parsed.stackIds : [];
+        }catch(err){
+          console.warn('load failed', err);
+        }
+      }
+
+      function stripImageExtension(name){
+        return String(name || '').trim().replace(/\.(avif|webp|png|jpe?g|gif|bmp|svg)$/i, '');
+      }
+
+      function normalizePresetItems(items){
+        return (Array.isArray(items) ? items : []).map((item) => ({
+          id: String(item && item.id || '').trim(),
+          label: stripImageExtension(item && item.label || item && item.name || '') || '—'
+        })).filter((item) => item.id);
+      }
+
+      function normalizeStackIds(ids){
+        const seen = new Set();
+        const allowed = new Set((state.presetItems || []).map((item) => item.id));
+        const out = [];
+        (Array.isArray(ids) ? ids : []).forEach((id) => {
+          const clean = String(id || '').trim();
+          if (!clean || seen.has(clean) || !allowed.has(clean)) return;
+          seen.add(clean);
+          out.push(clean);
+        });
+        return out;
+      }
+
+      function renderStackList(){
+        const items = Array.isArray(state.presetItems) ? state.presetItems : [];
+        const stackIds = normalizeStackIds(state.stackIds);
+        state.stackIds = stackIds;
+        if (presetNameEl) presetNameEl.textContent = String(state.presetName || '—').trim() || '—';
+        if (!stackListEl) return;
+        if (!items.length){
+          stackListEl.innerHTML = '<div class="stack-empty">Нет данных по активному пресету. Нажми «Обновить» или переподключись к main.</div>';
+          return;
+        }
+        stackListEl.innerHTML = '';
+        items.forEach((item) => {
+          const order = stackIds.indexOf(item.id) + 1;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'stack-item' + (order ? ' active' : '');
+          btn.dataset.itemId = item.id;
+          btn.innerHTML = '<span class="stack-item-order">' + (order || '') + '</span><span class="stack-item-label"></span>';
+          btn.querySelector('.stack-item-label').textContent = item.label;
+          btn.addEventListener('click', () => toggleStackItem(item.id));
+          stackListEl.appendChild(btn);
+        });
+      }
+
+      function pulse(){
+        resultEl.classList.remove('flash');
+        void resultEl.offsetWidth;
+        resultEl.classList.add('flash');
+      }
+
+      function render(){
+        const text = String(state.text || '').trim();
+        if (text){
+          resultEl.textContent = text;
+          resultEl.classList.remove('empty');
+        } else {
+          resultEl.textContent = 'ОЖИДАНИЕ';
+          resultEl.classList.add('empty');
+        }
+
+        let status = 'НЕ ПОДКЛЮЧЕНО';
+        if (state.connecting) status = 'ПОДКЛЮЧЕНИЕ...';
+        else if (state.lastMessage && state.lastMessage !== 'ПОДКЛЮЧЕНО') status = state.lastMessage;
+        else if (state.connected) status = 'ПОДКЛЮЧЕНО';
+        statusEl.textContent = status;
+
+        serverUrlInput.value = state.serverUrl;
+        roomInput.value = state.room || '';
+        forceBtn.classList.toggle('active', !!state.forceQueued);
+        forceBtn.classList.toggle('pending', !!pendingForceSend);
+        renderStackList();
+      }
+
+      function flashForceButton(){
+        forceBtn.classList.remove('active');
+        void forceBtn.offsetWidth;
+        forceBtn.classList.add('active');
+      }
+
+      function setText(text){
+        state.text = stripImageExtension(String(text || '').trim());
+        state.updatedAt = Date.now();
+        render();
+        pulse();
+        safeSave();
+      }
+
+      function clearText(){
+        state.text = '';
+        state.forceQueued = false;
+        pendingForceSend = false;
+        state.updatedAt = Date.now();
+        render();
+        safeSave();
+      }
+
+      function clearPresetState(){
+        state.presetName = '';
+        state.presetItems = [];
+        state.stackIds = [];
+      }
+
+      function controlRoomName(room){
+        const clean = String(room || '').trim();
+        return clean ? (clean + CONTROL_ROOM_SUFFIX) : '';
+      }
+
+      function cleanupControlSocket(){
+        if (controlSocket){
+          controlSocket.onopen = null;
+          controlSocket.onmessage = null;
+          controlSocket.onerror = null;
+          controlSocket.onclose = null;
+        }
+        controlSocket = null;
+      }
+
+      function scheduleControlReconnect(){
+        if (manualDisconnect) return;
+        clearTimeout(controlReconnectTimer);
+        controlReconnectTimer = setTimeout(() => connectControlChannel(), 1800);
+      }
+
+      function connectControlChannel(){
+        return false;
+      }
+
+      function sendForceNextNow(){
+        if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+        const room = String(state.room || '').trim();
+        if (!room) return false;
+        if (joinedRoom !== room) return false;
+        try{
+          socket.send(JSON.stringify({ type: 'command', room, action: 'force_start_1' }));
+          pendingForceSend = true;
+          state.forceQueued = true;
+          state.lastMessage = 'FORCE → MAIN';
+          setText('FORCE → MAIN...');
+          safeSave();
+          return true;
+        }catch(err){
+          console.warn('force send failed', err);
+          return false;
+        }
+      }
+
+      function triggerForceNext(){
+        const room = String(roomInput.value || '').trim();
+        const serverUrl = String(serverUrlInput.value || '').trim() || defaultServerUrl();
+
+        if (!room){
+          state.lastMessage = 'НУЖЕН ПАРОЛЬ';
+          render();
+          safeSave();
+          roomInput.focus();
+          return;
+        }
+
+        if (!serverUrl){
+          state.lastMessage = 'НУЖЕН WSS/WS URL';
+          render();
+          safeSave();
+          serverUrlInput.focus();
+          return;
+        }
+
+        state.room = room;
+        state.serverUrl = serverUrl;
+        state.forceQueued = true;
+        pendingForceSend = true;
+        flashForceButton();
+        render();
+        safeSave();
+
+        if (socket && socket.readyState === WebSocket.OPEN && state.connected && joinedRoom === room){
+          sendForceNextNow();
+          return;
+        }
+        connect();
+      }
+
+      function openSettings(force){
+        settingsEl.classList.toggle('open', typeof force === 'boolean' ? force : !settingsEl.classList.contains('open'));
+      }
+
+      function requestPresetState(){
+        if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+        const room = String(state.room || '').trim();
+        if (!room || joinedRoom !== room) return false;
+        try{
+          socket.send(JSON.stringify({ type: 'command', room, action: 'request_preset_state' }));
+          return true;
+        }catch(err){
+          console.warn('preset state request failed', err);
+          return false;
+        }
+      }
+
+      function sendForceStack(ids){
+        if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+        const room = String(state.room || '').trim();
+        if (!room || joinedRoom !== room) return false;
+        const cleanIds = normalizeStackIds(ids);
+        try{
+          socket.send(JSON.stringify({ type: 'command', room, action: 'set_force_stack', payload: { ids: cleanIds } }));
+          return true;
+        }catch(err){
+          console.warn('force stack send failed', err);
+          return false;
+        }
+      }
+
+      function toggleStackItem(id){
+        const cleanId = String(id || '').trim();
+        if (!cleanId) return;
+        const stackIds = normalizeStackIds(state.stackIds);
+        const index = stackIds.indexOf(cleanId);
+        if (index >= 0) stackIds.splice(index, 1);
+        else stackIds.push(cleanId);
+        state.stackIds = stackIds;
+        render();
+        safeSave();
+        if (socket && socket.readyState === WebSocket.OPEN && state.connected && joinedRoom === state.room) {
+          sendForceStack(stackIds);
+        }
+      }
+
+      function cleanupSocket(){
+        if (socket){
+          socket.onopen = null;
+          socket.onmessage = null;
+          socket.onerror = null;
+          socket.onclose = null;
+        }
+        socket = null;
+      }
+
+      function scheduleReconnect(){
+        if (manualDisconnect) return;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => connect(), 1800);
+      }
+
+      function connect(){
+        const room = String(roomInput.value || '').trim();
+        const serverUrl = String(serverUrlInput.value || '').trim() || defaultServerUrl();
+
+        if (!room){
+          state.lastMessage = 'НУЖЕН ПАРОЛЬ';
+          render();
+          safeSave();
+          roomInput.focus();
+          return;
+        }
+
+        if (!serverUrl){
+          state.lastMessage = 'НУЖЕН WSS/WS URL';
+          render();
+          safeSave();
+          serverUrlInput.focus();
+          return;
+        }
+
+        if (location.protocol === 'https:' && /^ws:\/\//i.test(serverUrl)) {
+          state.lastMessage = 'ДЛЯ HTTPS НУЖЕН WSS';
+          render();
+          safeSave();
+          serverUrlInput.focus();
+          return;
+        }
+
+        manualDisconnect = false;
+        clearTimeout(reconnectTimer);
+
+        if (socket && socket.readyState === WebSocket.OPEN){
+          const sameServer = String(state.serverUrl || '').trim() === serverUrl;
+          state.serverUrl = serverUrl;
+          state.room = room;
+          joinedRoom = '';
+          state.connecting = false;
+          state.connected = sameServer;
+          clearPresetState();
+          state.lastMessage = 'ПОДКЛЮЧЕНИЕ...';
+          render();
+          safeSave();
+          if (sameServer) {
+            socket.send(JSON.stringify({ type: 'join', room, role: 'peek' }));
+            return;
+          }
+          const oldSocket = socket;
+          cleanupSocket();
+          try { oldSocket.close(); } catch (_err) {}
+        }
+
+        if (socket && socket.readyState === WebSocket.CONNECTING){
+          const sameServer = String(state.serverUrl || '').trim() === serverUrl;
+          state.serverUrl = serverUrl;
+          state.room = room;
+          if (sameServer) {
+            return;
+          }
+          const openingSocket = socket;
+          cleanupSocket();
+          try { openingSocket.close(); } catch (_err) {}
+        }
+
+        cleanupSocket();
+
+        state.serverUrl = serverUrl;
+        state.room = room;
+        state.connecting = true;
+        joinedRoom = '';
+        state.connected = false;
+        clearPresetState();
+        state.lastMessage = 'ПОДКЛЮЧЕНИЕ...';
+        render();
+        safeSave();
+
+        try {
+          socket = new WebSocket(serverUrl);
+        } catch (err) {
+          state.connecting = false;
+          state.connected = false;
+          state.lastMessage = 'ОШИБКА АДРЕСА';
+          render();
+          safeSave();
+          return;
+        }
+
+        socket.onopen = () => {
+          state.connecting = false;
+          state.connected = true;
+          state.lastMessage = 'ПОДКЛЮЧЕНО';
+          render();
+          safeSave();
+          socket.send(JSON.stringify({ type: 'join', room: state.room, role: 'peek' }));
+          openSettings(false);
+        };
+
+        socket.onmessage = (event) => {
+          try{
+            const data = JSON.parse(String(event.data || '{}'));
+            if (data.type === 'joined') {
+              joinedRoom = String(data.room || '').trim();
+              state.lastMessage = 'КОМНАТА: ' + data.room;
+              render();
+              safeSave();
+              requestPresetState();
+              if (pendingForceSend) setTimeout(() => sendForceNextNow(), 80);
+              return;
+            }
+            if (data.type === 'status') {
+              state.connected = true;
+              state.connecting = false;
+              state.lastMessage = 'ПОДКЛЮЧЕНО';
+              render();
+              safeSave();
+              return;
+            }
+            if (data.type === 'result') {
+              const incomingText = String(data.text || '').trim();
+              state.connected = true;
+              state.connecting = false;
+              if (incomingText === PEEK_FORCE_NEXT_TOKEN) return;
+              if (incomingText === PEEK_FORCE_ACK_TOKEN) {
+                state.forceQueued = true;
+                pendingForceSend = false;
+                state.lastMessage = 'FORCE 1 ГОТОВ';
+                setText('FORCE 1 ГОТОВ');
+                flashForceButton();
+                render();
+                safeSave();
+                return;
+              }
+              if (incomingText === PEEK_FORCE_FAIL_TOKEN) {
+                state.forceQueued = false;
+                pendingForceSend = false;
+                state.lastMessage = 'FORCE НЕ ГОТОВ';
+                setText('FORCE НЕ ГОТОВ');
+                render();
+                safeSave();
+                return;
+              }
+              state.forceQueued = false;
+              pendingForceSend = false;
+              setText(incomingText);
+              state.lastMessage = 'ПОДКЛЮЧЕНО';
+              render();
+              safeSave();
+              return;
+            }
+            if (data.type === 'preset_state') {
+              state.connected = true;
+              state.connecting = false;
+              state.presetName = String(data.presetName || '').trim();
+              state.presetItems = normalizePresetItems(data.items);
+              state.stackIds = normalizeStackIds(data.stackIds);
+              state.lastMessage = 'ПОДКЛЮЧЕНО';
+              render();
+              safeSave();
+              return;
+            }
+            if (data.type === 'clear') {
+              state.connected = true;
+              state.connecting = false;
+              clearText();
+              state.lastMessage = 'ПОДКЛЮЧЕНО';
+              render();
+              safeSave();
+              return;
+            }
+            if (data.type === 'error') {
+              state.connected = false;
+              state.connecting = false;
+              joinedRoom = '';
+              pendingForceSend = false;
+              clearPresetState();
+              state.lastMessage = friendlyError(data.message);
+              render();
+              safeSave();
+            }
+          } catch (err) {
+            console.warn('message parse failed', err);
+          }
+        };
+
+        socket.onerror = () => {
+          state.connecting = false;
+          state.connected = false;
+          joinedRoom = '';
+          pendingForceSend = false;
+          clearPresetState();
+          state.lastMessage = 'ОШИБКА СОЕДИНЕНИЯ';
+          render();
+          safeSave();
+        };
+
+        socket.onclose = () => {
+          cleanupSocket();
+          state.connecting = false;
+          state.connected = false;
+          joinedRoom = '';
+          clearPresetState();
+          state.lastMessage = manualDisconnect ? 'ОТКЛЮЧЕНО' : 'СВЯЗЬ ПОТЕРЯНА';
+          render();
+          safeSave();
+          scheduleReconnect();
+        };
+      }
+
+      function disconnect(){
+        manualDisconnect = true;
+        clearTimeout(reconnectTimer);
+        clearTimeout(controlReconnectTimer);
+        joinedRoom = '';
+        pendingForceSend = false;
+        state.forceQueued = false;
+        state.connecting = false;
+        state.connected = false;
+        clearPresetState();
+        state.lastMessage = 'ОТКЛЮЧЕНО';
+        render();
+        safeSave();
+        if (socket) socket.close();
+        if (controlSocket) controlSocket.close();
+        cleanupSocket();
+        cleanupControlSocket();
+      }
+
+      settingsToggle.addEventListener('click', () => openSettings());
+      forceBtn.addEventListener('click', triggerForceNext);
+      connectBtn.addEventListener('click', connect);
+      disconnectBtn.addEventListener('click', disconnect);
+      if (stackClearBtn) stackClearBtn.addEventListener('click', () => {
+        state.stackIds = [];
+        render();
+        safeSave();
+        if (socket && socket.readyState === WebSocket.OPEN && state.connected && joinedRoom === state.room) sendForceStack([]);
+      });
+      if (stackRefreshBtn) stackRefreshBtn.addEventListener('click', () => {
+        requestPresetState();
+      });
+      const installAppBtnPeek = document.getElementById('installAppBtnPeek');
+      if (installAppBtnPeek) {
+        installAppBtnPeek.addEventListener('click', async () => {
+          const ok = await promptInstallAppPeek();
+          if (ok) {
+            state.lastMessage = 'ЗАПРОС НА УСТАНОВКУ';
+            render();
+            safeSave();
+          }
+        });
+      }
+      window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        deferredInstallPromptPeek = event;
+        updateInstallAppButtonPeek();
+      });
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPromptPeek = null;
+        updateInstallAppButtonPeek();
+        state.lastMessage = 'ПРИЛОЖЕНИЕ УСТАНОВЛЕНО';
+        render();
+        safeSave();
+      });
+      roomInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
+      serverUrlInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
+      statusEl.addEventListener('click', () => openSettings());
+
+      document.addEventListener('gesturestart', (event) => {
+        event.preventDefault();
+      }, { passive: false });
+      document.addEventListener('gesturechange', (event) => {
+        event.preventDefault();
+      }, { passive: false });
+      document.addEventListener('gestureend', (event) => {
+        event.preventDefault();
+      }, { passive: false });
+      document.addEventListener('touchmove', (event) => {
+        if ((event.touches && event.touches.length > 1) || (typeof event.scale === 'number' && event.scale !== 1)) {
+          event.preventDefault();
+        }
+      }, { passive: false });
+
+      safeLoad();
+      if (!state.serverUrl) state.serverUrl = defaultServerUrl();
+      render();
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch((err) => {
+            console.warn('sw register failed', err);
+          });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
